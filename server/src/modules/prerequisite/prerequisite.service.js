@@ -48,4 +48,10 @@ async function deletePrerequisite(id) {
   return { deleted: true };
 }
 
-module.exports = { createPrerequisite, deletePrerequisite };
+// Used by modules (e.g. the Linter) that need every prerequisite edge in a
+// curriculum version.
+async function listPrerequisitesForVersion(curriculumVersionId) {
+  return Prerequisite.find({ curriculumVersionId });
+}
+
+module.exports = { createPrerequisite, deletePrerequisite, listPrerequisitesForVersion };

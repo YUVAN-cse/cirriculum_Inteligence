@@ -50,4 +50,10 @@ async function deleteAssessment(id) {
   return { deleted: true };
 }
 
-module.exports = { createAssessment, updateAssessment, deleteAssessment };
+// Used by modules (e.g. the Linter) that need every assessment belonging to
+// a given set of courses.
+async function listAssessmentsForCourses(courseIds) {
+  return Assessment.find({ courseId: { $in: courseIds } }).sort({ createdAt: 1 });
+}
+
+module.exports = { createAssessment, updateAssessment, deleteAssessment, listAssessmentsForCourses };

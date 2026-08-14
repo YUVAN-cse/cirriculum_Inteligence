@@ -39,4 +39,10 @@ async function deleteModule(id) {
   return { deleted: true };
 }
 
-module.exports = { createModule, updateModule, deleteModule };
+// Used by modules (e.g. the Linter) that need every module belonging to a
+// given set of courses.
+async function listModulesForCourses(courseIds) {
+  return CourseModule.find({ courseId: { $in: courseIds } }).sort({ order: 1 });
+}
+
+module.exports = { createModule, updateModule, deleteModule, listModulesForCourses };

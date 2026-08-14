@@ -43,4 +43,10 @@ async function deleteTopic(id) {
   return { deleted: true };
 }
 
-module.exports = { createTopic, updateTopic, deleteTopic };
+// Used by modules (e.g. the Linter) that need every topic belonging to a
+// given set of modules, with skills populated.
+async function listTopicsForModules(moduleIds) {
+  return Topic.find({ moduleId: { $in: moduleIds } }).sort({ order: 1 }).populate('skillIds');
+}
+
+module.exports = { createTopic, updateTopic, deleteTopic, listTopicsForModules };

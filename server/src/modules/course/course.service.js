@@ -121,11 +121,18 @@ async function detachSkill(courseId, skillId) {
   return course;
 }
 
+// Used by modules (e.g. the Linter) that need every course in a curriculum
+// version, with skills populated, rather than one course by id.
+async function listCoursesForVersion(curriculumVersionId) {
+  return Course.find({ curriculumVersionId }).sort({ code: 1 }).populate('skillIds');
+}
+
 module.exports = {
   createCourse,
   updateCourse,
   getCourseById,
   deleteCourse,
   attachSkill,
-  detachSkill
+  detachSkill,
+  listCoursesForVersion
 };

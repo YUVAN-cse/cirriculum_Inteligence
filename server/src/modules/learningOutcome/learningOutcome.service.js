@@ -41,4 +41,15 @@ async function deleteLearningOutcome(id) {
   return { deleted: true };
 }
 
-module.exports = { createLearningOutcome, updateLearningOutcome, deleteLearningOutcome };
+// Used by modules (e.g. the Linter) that need every learning outcome
+// belonging to a given set of courses.
+async function listLearningOutcomesForCourses(courseIds) {
+  return LearningOutcome.find({ courseId: { $in: courseIds } }).sort({ createdAt: 1 });
+}
+
+module.exports = {
+  createLearningOutcome,
+  updateLearningOutcome,
+  deleteLearningOutcome,
+  listLearningOutcomesForCourses
+};

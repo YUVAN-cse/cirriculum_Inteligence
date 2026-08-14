@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import ReactFlow, { Background, Controls, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { fetchGraph } from '@/lib/api/graph';
@@ -10,9 +10,10 @@ import GraphFilters from '@/components/graph/GraphFilters';
 import GraphSearch from '@/components/graph/GraphSearch';
 import NodeDetailsPanel from '@/components/graph/NodeDetailsPanel';
 import { Button } from '@/components/ui/button';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 
 const DEFAULT_VISIBLE_TYPES = new Set(['course', 'skill']);
+const ALL_TYPES = new Set(['curriculum', 'semester', 'course', 'skill', 'module', 'topic', 'learningOutcome', 'assessment']);
 
 const MINIMAP_COLORS = {
   course: '#60a5fa',
@@ -27,7 +28,13 @@ const MINIMAP_COLORS = {
 
 function GraphInner() {
   const { curriculumId } = useParams();
+  const searchParams = useSearchParams();
   const { fitView } = useReactFlow();
+
+  const initialFocusIds = useMemo(() => {
+    const raw = searchParams.get('focus');
+    return raw ? raw.split(',').filter(Boolean) : [];
+  }, [searchParams]);
 
   const [rawGraph, setRawGraph] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +45,7 @@ function GraphInner() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [positions, setPositions] = useState({});
+  const [focusIds, setFocusIds] = useState(initialFocusIds);
 
   const loadGraph = useCallback(async () => {
     setLoading(true);
@@ -60,6 +68,17 @@ function GraphInner() {
     loadGraph();
   }, [loadGraph]);
 
+  // If we arrived with a focus (e.g. from "View in Graph" on a linter
+  // finding), make sure every relevant node type is visible so the focused
+  // entities actually render, regardless of the default filter set.
+  useEffect(() => {
+    if (initialFocusIds.length > 0) {
+      setVisibleTypes(new Set(ALL_TYPES));
+      setShowPrerequisites(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const allNodes = rawGraph?.nodes || [];
   const allEdges = rawGraph?.edges || [];
   const hasAnyRelationships = allEdges.length > 0;
@@ -74,9 +93,7 @@ function GraphInner() {
   }
 
   function showAll() {
-    setVisibleTypes(
-      new Set(['curriculum', 'semester', 'course', 'skill', 'module', 'topic', 'learningOutcome', 'assessment'])
-    );
+    setVisibleTypes(new Set(ALL_TYPES));
     setShowPrerequisites(true);
   }
 
@@ -111,23 +128,25 @@ function GraphInner() {
   }, [filteredNodes, searchTerm]);
 
   const highlightSet = useMemo(() => {
-    const neighborsOf = (id) => {
-      const set = new Set([id]);
+    const neighborsOfMany = (ids) => {
+      const set = new Set(ids);
       filteredEdges.forEach((e) => {
-        if (e.source === id) set.add(e.target);
-        if (e.target === id) set.add(e.source);
+        if (set.has(e.source)) set.add(e.target);
+        if (set.has(e.target)) set.add(e.source);
       });
       return set;
     };
 
-    if (selectedNodeId) return neighborsOf(selectedNodeId);
-    if (searchMatchIds.size > 0) {
-      const set = new Set();
-      searchMatchIds.forEach((id) => neighborsOf(id).forEach((n) => set.add(n)));
-      return set;
+    if (selectedNodeId) return neighborsOfMany([selectedNodeId]);
+    if (searchMatchIds.size > 0) return neighborsOfMany(Array.from(searchMatchIds));
+
+    if (focusIds.length > 0) {
+      const validFocusIds = focusIds.filter((id) => filteredNodeIds.has(id));
+      if (validFocusIds.length > 0) return neighborsOfMany(validFocusIds);
     }
+
     return null;
-  }, [selectedNodeId, searchMatchIds, filteredEdges]);
+  }, [selectedNodeId, searchMatchIds, focusIds, filteredEdges, filteredNodeIds]);
 
   const displayNodes = useMemo(
     () =>
@@ -165,6 +184,19 @@ function GraphInner() {
   );
 
   const selectedNode = filteredNodes.find((n) => n.id === selectedNodeId) || null;
+  const activeFocusCount = focusIds.filter((id) => filteredNodeIds.has(id)).length;
+
+  // Once the graph has loaded and the focused nodes are on screen, frame
+  // them so the user doesn't have to hunt for what the linter pointed at.
+  useEffect(() => {
+    if (!loading && focusIds.length > 0 && filteredNodes.length > 0) {
+      const focusedNodes = filteredNodes.filter((n) => focusIds.includes(n.id));
+      if (focusedNodes.length > 0) {
+        setTimeout(() => fitView({ padding: 0.3, nodes: focusedNodes }), 50);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, filteredNodes.length]);
 
   function handleNodeClick(event, node) {
     setSelectedNodeId(node.id);
@@ -172,6 +204,7 @@ function GraphInner() {
 
   function handlePaneClick() {
     setSelectedNodeId(null);
+    setFocusIds([]);
   }
 
   function handleNodeDragStop(event, node) {
@@ -184,6 +217,7 @@ function GraphInner() {
     setSearchTerm('');
     setSelectedNodeId(null);
     setPositions({});
+    setFocusIds([]);
     setTimeout(() => fitView({ padding: 0.2 }), 50);
   }
 
@@ -215,6 +249,17 @@ function GraphInner() {
 
   return (
     <div className="flex h-full flex-col">
+      {activeFocusCount > 0 && (
+        <div className="flex items-center justify-between border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+          <span>Highlighting {activeFocusCount} entit{activeFocusCount === 1 ? 'y' : 'ies'} from the linter.</span>
+          <button
+            onClick={() => setFocusIds([])}
+            className="flex items-center gap-1 rounded px-2 py-0.5 hover:bg-amber-100"
+          >
+            <X size={12} /> Clear
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2">
         <GraphSearch value={searchTerm} onChange={setSearchTerm} />
         <Button size="sm" variant="ghost" onClick={handleReset}>

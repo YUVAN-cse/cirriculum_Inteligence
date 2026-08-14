@@ -32,6 +32,13 @@ async function listSemestersForCurriculum(curriculumId) {
   );
 }
 
+// Used by modules (e.g. the Linter) that need raw semester documents —
+// including `order`, which drives prerequisite-ordering checks — without
+// the course-summary shape the Builder UI expects.
+async function listSemestersRawForVersion(curriculumVersionId) {
+  return Semester.find({ curriculumVersionId }).sort({ order: 1 });
+}
+
 async function createSemester(curriculumId, payload) {
   if (!payload.name || !payload.name.trim()) {
     const err = new Error('Semester name is required');
@@ -87,4 +94,11 @@ async function reorderSemesters(curriculumId, orderedIds) {
   return listSemestersForCurriculum(curriculumId);
 }
 
-module.exports = { listSemestersForCurriculum, createSemester, updateSemester, deleteSemester, reorderSemesters };
+module.exports = {
+  listSemestersForCurriculum,
+  listSemestersRawForVersion,
+  createSemester,
+  updateSemester,
+  deleteSemester,
+  reorderSemesters
+};
