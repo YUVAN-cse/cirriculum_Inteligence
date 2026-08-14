@@ -1,12 +1,18 @@
 const express = require('express');
 const { createCurriculum, listCurricula, getCurriculum } = require('./curriculum.controller');
 const curriculumVersionRoutes = require('../curriculumVersion/curriculumVersion.routes');
+const { listSemesters, createSemester, reorderSemesters } = require('../semester/semester.controller');
 
 const router = express.Router();
 
 router.get('/', listCurricula);
 router.post('/', createCurriculum);
 router.get('/:id', getCurriculum);
+
+router.get('/:id/semesters', listSemesters);
+router.post('/:id/semesters', createSemester);
+router.patch('/:id/semesters/reorder', reorderSemesters);
+
 router.use('/:curriculumId/versions', curriculumVersionRoutes);
 
 module.exports = router;
