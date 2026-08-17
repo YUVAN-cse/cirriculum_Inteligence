@@ -8,14 +8,6 @@ const assessmentService = require('../assessment/assessment.service');
 const prerequisiteService = require('../prerequisite/prerequisite.service');
 const skillService = require('../skill/skill.service');
 
-/**
- * The Linter only ever READS data, and it reads it exclusively through each
- * owning module's service — never through another module's Mongoose model
- * directly. This keeps the linter fully decoupled from persistence details
- * of the modules it inspects, which matters here specifically because later
- * milestones (Health Score, AI Recommendations, What-if Simulation) will all
- * consume this same finding structure and need it to stay stable.
- */
 async function gatherCurriculumData(curriculumId) {
   const curriculum = await curriculumService.getCurriculumById(curriculumId); // throws 404 if missing
   const versionId = curriculum.activeVersion ? curriculum.activeVersion._id : null;
@@ -121,7 +113,7 @@ function runPrerequisiteCycleRule(data) {
 
     const neighbors = adjacency.get(nodeId) || [];
     for (const next of neighbors) {
-      if (!courseById.has(next)) continue; // dangling reference, handled by ORPHAN_ENTITY-style checks elsewhere
+      if (!courseById.has(next)) continue;
       const state = color.get(next);
 
       if (state === GRAY) {
@@ -199,6 +191,52 @@ function runPrerequisiteOrderingRule(data) {
         })
       );
     }
+  });
+
+  return findings;
+}
+
+// --------------------------------------------------------------------------
+// NEW — CRITICAL RULE: DANGLING_PREREQUISITE
+// --------------------------------------------------------------------------
+// Detects a prerequisite whose courseId or requiredCourseId no longer
+// resolves to a real course. This can never happen on a real curriculum
+// (course deletion cascades through Prerequisite), so this rule is inert
+// for M1–M7. It exists specifically so the What-If Simulator (M8) can show
+// the consequence of a REMOVE_COURSE operation on a course that other
+// courses still require, instead of silently hiding the broken reference.
+function runDanglingPrerequisiteRule(data) {
+  const findings = [];
+  const courseById = new Map(data.courses.map((c) => [c._id.toString(), c]));
+
+  data.prerequisites.forEach((p) => {
+    const courseId = p.courseId.toString();
+    const requiredId = p.requiredCourseId.toString();
+    const courseExists = courseById.has(courseId);
+    const requiredExists = courseById.has(requiredId);
+    if (courseExists && requiredExists) return;
+
+    const knownCourse = courseExists ? courseById.get(courseId) : null;
+    const knownRequired = requiredExists ? courseById.get(requiredId) : null;
+
+    findings.push(
+      createFinding({
+        ruleId: 'DANGLING_PREREQUISITE',
+        severity: 'CRITICAL',
+        category: 'PREREQUISITE',
+        title: 'Dangling prerequisite reference',
+        description: 'A prerequisite relationship references a course that no longer exists in this curriculum.',
+        entityType: 'prerequisite',
+        entityId: p._id,
+        relatedEntityIds: [knownCourse ? knownCourse._id : courseId, knownRequired ? knownRequired._id : requiredId].filter(
+          Boolean
+        ),
+        evidence: `Prerequisite links ${knownCourse ? knownCourse.code : `course ${courseId}`} to ${
+          knownRequired ? knownRequired.code : `course ${requiredId}`
+        }, but ${!courseExists ? 'the dependent course' : 'the required course'} no longer exists.`,
+        recommendation: 'Remove this prerequisite relationship, or restore the missing course.'
+      })
+    );
   });
 
   return findings;
@@ -316,9 +354,6 @@ function runSkillRules(data) {
     }
   });
 
-  // ORPHAN_SKILL: no reference anywhere. UNUSED_SKILL: referenced only by a
-  // topic, but never surfaced at the course level — a weaker signal, so it
-  // is only a SUGGESTION and is skipped for skills already flagged orphan.
   data.allSkills.forEach((skill) => {
     const skillId = skill._id.toString();
     const usedByCourse = skillUsageInCourses.has(skillId);
@@ -515,12 +550,6 @@ function runTopicOverlapRule(data) {
   const courseById = new Map(data.courses.map((c) => [c._id.toString(), c]));
   const moduleById = new Map(data.modules.map((m) => [m._id.toString(), m]));
 
-  // Conservative, deterministic approach: exact match on normalized title
-  // (lowercased, punctuation stripped, whitespace collapsed) — no fuzzy
-  // similarity scoring, which would risk false positives. Only titles with
-  // meaningful length are considered, and only when the duplicate appears
-  // across different courses, since repeated topic names within the same
-  // course are far more likely to be intentional.
   const groups = new Map();
   data.topics.forEach((topic) => {
     const normalized = normalizeTitle(topic.title);
@@ -563,10 +592,6 @@ function runTopicOverlapRule(data) {
 // --------------------------------------------------------------------------
 // SUGGESTION RULE 10 — SEMESTER_WORKLOAD_IMBALANCE
 // --------------------------------------------------------------------------
-// Documented deterministic threshold: a semester is flagged only if its
-// credit total deviates from the curriculum-wide average by more than 30%
-// AND by at least 3 credits in absolute terms. Requiring both conditions
-// avoids flagging small curricula or minor, expected variation.
 const WORKLOAD_DEVIATION_PERCENT_THRESHOLD = 0.3;
 const WORKLOAD_MIN_ABSOLUTE_DEVIATION = 3;
 
@@ -623,6 +648,7 @@ function runAllRules(data) {
   return [
     ...runPrerequisiteCycleRule(data),
     ...runPrerequisiteOrderingRule(data),
+    ...runDanglingPrerequisiteRule(data),
     ...runLearningOutcomeRules(data),
     ...runAssessmentRules(data),
     ...runSkillRules(data),
@@ -650,8 +676,10 @@ async function lintCurriculum(curriculumId) {
 
 module.exports = {
   lintCurriculum,
+  gatherCurriculumData,
   runPrerequisiteCycleRule,
   runPrerequisiteOrderingRule,
+  runDanglingPrerequisiteRule,
   runLearningOutcomeRules,
   runAssessmentRules,
   runSkillRules,

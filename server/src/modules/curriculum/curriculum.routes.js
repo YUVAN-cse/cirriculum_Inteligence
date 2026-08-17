@@ -6,6 +6,8 @@ const graphRoutes = require('../graph/graph.routes');
 const linterRoutes = require('../linter/linter.routes');
 const healthRoutes = require('../health/health.routes');
 const { getAlignment } = require('../industry/industry.controller');
+const { getRecommendations } = require('../recommendation/recommendation.controller');
+const { createSimulation } = require('../simulation/simulation.controller');
 
 const router = express.Router();
 
@@ -22,5 +24,7 @@ router.use('/:id/graph', graphRoutes);
 router.use('/:id/linter', linterRoutes);
 router.use('/:id/health', healthRoutes);
 router.get('/:id/industry-alignment', getAlignment);
+router.get('/:id/recommendations', getRecommendations);
+router.post('/:id/simulations', createSimulation);
 
 module.exports = router;

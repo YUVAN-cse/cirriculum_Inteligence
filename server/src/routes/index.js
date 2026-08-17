@@ -9,6 +9,7 @@ const learningOutcomeRoutes = require('../modules/learningOutcome/learningOutcom
 const assessmentRoutes = require('../modules/assessment/assessment.routes');
 const prerequisiteRoutes = require('../modules/prerequisite/prerequisite.routes');
 const industryRoutes = require('../modules/industry/industry.routes');
+const simulationRoutes = require('../modules/simulation/simulation.routes');
 
 const router = express.Router();
 
@@ -22,6 +23,7 @@ router.use('/learning-outcomes', learningOutcomeRoutes);
 router.use('/assessments', assessmentRoutes);
 router.use('/prerequisites', prerequisiteRoutes);
 router.use('/industry', industryRoutes);
+router.use('/simulations', simulationRoutes);
 
 router.get('/health-check', (req, res) => {
   res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } });

@@ -121,10 +121,29 @@ async function detachSkill(courseId, skillId) {
   return course;
 }
 
-// Used by modules (e.g. the Linter) that need every course in a curriculum
-// version, with skills populated, rather than one course by id.
 async function listCoursesForVersion(curriculumVersionId) {
   return Course.find({ curriculumVersionId }).sort({ code: 1 }).populate('skillIds');
+}
+
+// NEW — required by the What-If Simulator (M8) to apply a MOVE_COURSE
+// operation for real. No existing M2 Builder flow needed this before, since
+// the Builder only creates a course inside a fixed semester.
+async function moveCourseToSemester(courseId, targetSemesterId) {
+  const course = await Course.findById(courseId);
+  if (!course) throw notFound('Course not found');
+
+  const targetSemester = await Semester.findById(targetSemesterId);
+  if (!targetSemester) throw notFound('Target semester not found');
+
+  if (course.semesterId.toString() === targetSemesterId.toString()) {
+    const err = new Error('Course is already in the target semester');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  course.semesterId = targetSemesterId;
+  await course.save();
+  return course;
 }
 
 module.exports = {
@@ -134,5 +153,6 @@ module.exports = {
   deleteCourse,
   attachSkill,
   detachSkill,
-  listCoursesForVersion
+  listCoursesForVersion,
+  moveCourseToSemester
 };
