@@ -17,7 +17,7 @@ const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 };
 // Lowered from 2500 -> 1400. Groq's TPM limit counts requested completion
 // budget alongside prompt tokens, so this alone removes ~1100 tokens from
 // every request regardless of curriculum size.
-const RECOMMENDATION_MAX_TOKENS = 1400;
+const RECOMMENDATION_MAX_TOKENS = 3000;
 
 // Rough heuristic (~4 chars/token) used only for the diagnostic log below —
 // not sent to Groq, not used for any business logic.
@@ -315,10 +315,9 @@ async function generateRecommendations(curriculumId, roleSlug) {
     });
     aiResult = parseAIResponse(rawContent);
   } catch (err) {
-    const error = new Error('AI recommendations are temporarily unavailable.');
-    error.statusCode = err.statusCode && err.statusCode !== 500 ? err.statusCode : 502;
-    throw error;
-  }
+    console.error('[AI ERROR]', err);
+    throw err;
+}
 
   const validLinterFindingsById = new Map(payload.linter.findings.map((f) => [f.id, f]));
   const validIndustrySkillNames = new Set(

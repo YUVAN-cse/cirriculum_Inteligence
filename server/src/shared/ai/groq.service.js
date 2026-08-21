@@ -35,13 +35,9 @@ The response must be a valid JSON object.`;
         Authorization: `Bearer ${GROQ_API_KEY}`
       },
       body: JSON.stringify({
-        model: GROQ_MODEL || 'llama-3.1-8b-instant',
+        model: GROQ_MODEL,
         temperature,
         max_tokens: maxTokens,
-
-        response_format: {
-          type: 'json_object'
-        },
 
         messages: [
           {
